@@ -1,0 +1,187 @@
+---
+title: "Health and Economic Impacts of Severe Weather Events in the United States"
+author: "Yuchen Liang"
+output:
+  html_document:
+    keep_md: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, fig.path = "figure/")
+```
+
+## Synopsis
+
+This analysis uses the NOAA Storm Database to identify severe weather event types that have had the largest public health and economic impacts in the United States. Public health impact is measured as the combined number of fatalities and injuries reported for each event type. Economic impact is measured as the sum of property damage and crop damage after converting the NOAA damage exponent fields into dollar values. The analysis starts from the raw compressed CSV file supplied for the assignment and performs all data processing inside this R Markdown document. Event names are standardized by trimming extra spaces and converting them to uppercase, but no manual event recoding is applied. The results show that tornadoes dominate the public health burden, while floods and hurricane-related events account for the largest economic losses. These findings are most useful as broad national priorities for emergency planning and risk management rather than as local event-level forecasts.
+
+## Data Processing
+
+The raw data file is a bzip2-compressed CSV file. The following code downloads the file if it is not already present in the working directory, then reads the raw data directly from the compressed file.
+
+```{r load-data}
+data_file <- "repdata_data_StormData.csv.bz2"
+data_url <- "https://d396qusza40orc.cloudfront.net/repdata%2Fdata%2FStormData.csv.bz2"
+
+if (!file.exists(data_file)) {
+  download.file(data_url, data_file, method = "curl")
+}
+
+storm <- read.csv(bzfile(data_file), stringsAsFactors = FALSE)
+
+dim(storm)
+names(storm)
+```
+
+Only a subset of variables is needed for this analysis: event type, fatalities, injuries, property damage, property damage exponent, crop damage, and crop damage exponent. The event type is standardized to reduce differences caused only by capitalization or leading/trailing spaces.
+
+```{r select-and-clean}
+library(dplyr)
+library(ggplot2)
+
+storm_selected <- storm %>%
+  select(EVTYPE, FATALITIES, INJURIES, PROPDMG, PROPDMGEXP, CROPDMG, CROPDMGEXP) %>%
+  mutate(
+    event_type = toupper(trimws(EVTYPE)),
+    health_impact = FATALITIES + INJURIES
+  )
+
+head(storm_selected)
+```
+
+The NOAA database stores damage amounts in two parts: a numeric value and an exponent code. For example, a property damage value of 2.5 with an exponent of `K` means 2.5 thousand dollars. The function below converts common exponent codes into multipliers. The main economic codes are `K`, `M`, and `B`; numeric exponent codes are also handled. Blank, missing, unknown, or symbolic exponent values are treated as a multiplier of 1 because the numeric damage field is already expressed as a dollar amount without an interpretable scale code.
+
+```{r damage-conversion}
+damage_multiplier <- function(exp_code) {
+  code <- toupper(trimws(as.character(exp_code)))
+  code[is.na(code)] <- ""
+  
+  multiplier <- rep(1, length(code))
+  multiplier[code == "H"] <- 1e2
+  multiplier[code == "K"] <- 1e3
+  multiplier[code == "M"] <- 1e6
+  multiplier[code == "B"] <- 1e9
+  
+  numeric_code <- suppressWarnings(as.numeric(code))
+  has_numeric_code <- !is.na(numeric_code)
+  multiplier[has_numeric_code] <- 10 ^ numeric_code[has_numeric_code]
+  
+  multiplier
+}
+
+storm_processed <- storm_selected %>%
+  mutate(
+    property_damage = PROPDMG * damage_multiplier(PROPDMGEXP),
+    crop_damage = CROPDMG * damage_multiplier(CROPDMGEXP),
+    economic_damage = property_damage + crop_damage
+  )
+
+summary(storm_processed$economic_damage)
+```
+
+After constructing health and economic impact measures, the data are aggregated by event type. The top event types are then selected for reporting.
+
+```{r summarize-events}
+health_by_event <- storm_processed %>%
+  group_by(event_type) %>%
+  summarise(
+    fatalities = sum(FATALITIES, na.rm = TRUE),
+    injuries = sum(INJURIES, na.rm = TRUE),
+    health_impact = sum(health_impact, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(health_impact))
+
+economic_by_event <- storm_processed %>%
+  group_by(event_type) %>%
+  summarise(
+    property_damage = sum(property_damage, na.rm = TRUE),
+    crop_damage = sum(crop_damage, na.rm = TRUE),
+    economic_damage = sum(economic_damage, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(economic_damage))
+
+top_health <- head(health_by_event, 10)
+top_economic <- head(economic_by_event, 10)
+
+top_health
+top_economic
+```
+
+## Results
+
+### Event types most harmful to population health
+
+Population health impact is measured as fatalities plus injuries. The table below shows the ten event types with the highest combined health impact.
+
+```{r health-table}
+health_table <- top_health %>%
+  mutate(
+    fatalities = format(fatalities, big.mark = ","),
+    injuries = format(injuries, big.mark = ","),
+    health_impact = format(health_impact, big.mark = ",")
+  )
+
+knitr::kable(
+  health_table,
+  col.names = c("Event Type", "Fatalities", "Injuries", "Fatalities + Injuries"),
+  caption = "Top 10 severe weather event types by combined fatalities and injuries."
+)
+```
+
+```{r health-figure, fig.cap="Figure 1. Tornadoes produce the largest combined number of fatalities and injuries in the NOAA Storm Database, followed by excessive heat and thunderstorm wind."}
+top_health_plot <- top_health %>%
+  mutate(event_type = factor(event_type, levels = rev(event_type)))
+
+ggplot(top_health_plot, aes(x = event_type, y = health_impact)) +
+  geom_col(fill = "#3B6EA8") +
+  coord_flip() +
+  labs(
+    title = "Top Weather Events by Population Health Impact",
+    x = "Event type",
+    y = "Fatalities + injuries"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+Tornadoes are the most harmful event type for population health in this dataset. They account for the largest combined number of fatalities and injuries by a wide margin. From a public management perspective, this indicates that preparedness, warning systems, shelter access, and emergency response planning for tornadoes remain major national priorities.
+
+### Event types with the greatest economic consequences
+
+Economic impact is measured as property damage plus crop damage in dollars. The table below reports the ten event types with the largest total economic losses.
+
+```{r economic-table}
+economic_table <- top_economic %>%
+  mutate(
+    property_damage_billions = round(property_damage / 1e9, 2),
+    crop_damage_billions = round(crop_damage / 1e9, 2),
+    economic_damage_billions = round(economic_damage / 1e9, 2)
+  ) %>%
+  select(event_type, property_damage_billions, crop_damage_billions, economic_damage_billions)
+
+knitr::kable(
+  economic_table,
+  col.names = c("Event Type", "Property Damage ($B)", "Crop Damage ($B)", "Total Economic Damage ($B)"),
+  caption = "Top 10 severe weather event types by combined property and crop damage."
+)
+```
+
+```{r economic-figure, fig.cap="Figure 2. Floods produce the greatest total economic damage, with hurricane and storm surge events also appearing among the largest national loss categories."}
+top_economic_plot <- top_economic %>%
+  mutate(
+    event_type = factor(event_type, levels = rev(event_type)),
+    economic_damage_billions = economic_damage / 1e9
+  )
+
+ggplot(top_economic_plot, aes(x = event_type, y = economic_damage_billions)) +
+  geom_col(fill = "#B45A2B") +
+  coord_flip() +
+  labs(
+    title = "Top Weather Events by Economic Damage",
+    x = "Event type",
+    y = "Total property and crop damage, billions of dollars"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+Floods have the greatest economic consequences in the NOAA Storm Database when property and crop damages are combined. Hurricane-related categories and storm surge also represent very large economic risks. For municipal or government managers, these results suggest that infrastructure resilience, floodplain management, drainage systems, and coastal risk planning are central concerns when prioritizing economic-loss prevention.
