@@ -1,21 +1,29 @@
-# Reproducible Research Peer Assessment 2
+# Simulation and Basic Inferential Data Analysis
 
-This repository contains the completed NOAA Storm Database analysis for Reproducible Research Peer Assessment 2.
+This project has two parts:
 
-## Main submission files
+1. A simulation study of the exponential distribution and the Central Limit Theorem.
+2. Basic exploratory and inferential analysis of the `ToothGrowth` data set.
 
-- `Storm_Analysis.Rmd`: reproducible English R Markdown analysis.
-- `Storm_Analysis.md`: rendered Markdown report.
-- `Storm_Analysis.html`: rendered HTML report.
-- `Storm_Analysis.pdf`: PDF version generated from the HTML report for upload if RPubs is unavailable.
-- `figure/`: generated report figures.
-- `repdata_data_StormData.csv.bz2`: raw compressed NOAA Storm data file.
+## Deliverables
 
-## Additional learning material
+- `reports/Simulation_Report.pdf`: simulation report, within the requested page limit.
+- `reports/ToothGrowth_Report.pdf`: inferential analysis report, within the requested page limit.
+- `reports/Simulation_Report.Rmd` and `reports/ToothGrowth_Report.Rmd`: reproducible report source.
+- `scripts/run_analysis.R`: generates the numerical outputs and figures.
+- `figures/`: figures used by the reports.
+- `data/`: generated summary tables and results.
 
-- `Storm_Project_Business_Walkthrough_zh.md`: Chinese step-by-step business-oriented walkthrough explaining the analysis workflow and practical reasoning.
+## Reproduce
 
-## Key findings
+Run from the repository root:
 
-- Tornadoes are the most harmful event type for population health, measured by fatalities plus injuries.
-- Floods have the greatest economic consequences, measured by property damage plus crop damage.
+```r
+source("scripts/run_analysis.R")
+```
+
+The script uses base R only, fixes the random seed, and writes all figures and summary outputs to `figures/` and `data/`.
+
+## Scope and assumptions
+
+The exponential simulation uses `lambda = 0.2`, sample size 40, and 1,000 simulated sample means. The ToothGrowth comparisons use two-sided Welch t-tests and 95% confidence intervals. Interpretations assume independent observations, a suitable quantitative response, and approximate normality of the relevant group distributions; Welch's method does not require equal variances.

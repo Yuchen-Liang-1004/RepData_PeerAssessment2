@@ -1,0 +1,21 @@
+---
+title: "Exponential Means and the Central Limit Theorem"
+author: "Yuchen Liang"
+output: pdf_document
+---
+
+This report is generated from `scripts/run_analysis.R`. It studies 1,000 sample means, each based on 40 independent exponential observations with rate lambda = 0.2.
+
+## Sample mean and variance
+
+The theoretical mean is 1/lambda = 5. The theoretical variance of an average of 40 observations is 1/(lambda^2 * 40) = 0.625. The simulation values are recorded in `data/exponential_summary.csv` and visualized in `figures/exponential_distributions.png`.
+
+## Approximate normality
+
+Individual exponentials are right-skewed. The collection of sample means is much more symmetric and is close to a Normal(5, 0.625) curve, illustrating the Central Limit Theorem. The normal approximation relies on independent observations and a sufficiently large sample size.
+
+## Reproducible code
+
+```{r, eval=FALSE}
+source("scripts/run_analysis.R")
+```
